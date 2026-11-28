@@ -1,0 +1,92 @@
+import puddi_web.js
+import std.json.{Json}
+
+const PARTICLES: I32 = 32_768
+const SEED_BYTES: I32 = PARTICLES * 16
+const FRAME_BYTES: I32 = 24
+
+struct Field {
+    seeds: I32
+    frame: I32
+    var seeded: Bool
+    var time: F32
+    var orbit: F32
+    var knot: F32
+    var view_x: F32
+    var view_y: F32
+}
+
+fn field() -> Field {
+    __global(Field {
+        seeds: __cabi_alloc(SEED_BYTES, 4),
+        frame: __cabi_alloc(FRAME_BYTES, 4),
+        seeded: false,
+        time: 0.82,
+        orbit: 1.0,
+        knot: 0.0,
+        view_x: 0.0,
+        view_y: 0.0,
+    })
+}
+
+fn random_bits(seed: U32) -> U32 {
+    let a = seed ^ (seed << 13)
+    let b = a ^ (a >> 17)
+    b ^ (b << 5)
+}
+
+@export("field_init")
+fn init() -> I32 {
+    let state = field()
+    if !state.seeded {
+        var seed: U32 = 0x9e3779b9
+        for i in 0..(PARTICLES * 4) {
+            seed = random_bits(seed)
+            let value = __cast<U32, F32>(seed >> 8) * 0.000000059604645
+            __mem_store(state.seeds + i * 4, value)
+        }
+        state.seeded = true
+    }
+    state.seeds
+}
+
+fn clamp(value: F32, low: F32, high: F32) -> F32 {
+    if value < low { low } else if value > high { high } else { value }
+}
+
+/// Returns the address of six f32 values consumed as GPU uniforms.
+@export("field_frame")
+fn frame(dt: F32, mode: I32, speed: F32, x: F32, y: F32, still: Bool) -> I32 {
+    let state = field()
+    let elapsed = clamp(dt, 0.0, 0.05)
+    let orbit: F32 = if mode == 0 { 1.0 } else { 0.0 }
+    let knot: F32 = if mode == 1 { 1.0 } else { 0.0 }
+    if still {
+        state.orbit = orbit
+        state.knot = knot
+        state.view_x = 0.0
+        state.view_y = 0.0
+    } else {
+        state.time += elapsed * clamp(speed, 0.25, 2.0)
+        let mix = clamp(elapsed * 5.5, 0.0, 1.0)
+        let steer = clamp(elapsed * 4.0, 0.0, 1.0)
+        state.orbit += (orbit - state.orbit) * mix
+        state.knot += (knot - state.knot) * mix
+        state.view_x += (x - state.view_x) * steer
+        state.view_y += (y - state.view_y) * steer
+    }
+
+    let address = state.frame
+    __mem_store(address, state.time)
+    __mem_store(address + 4, state.orbit)
+    __mem_store(address + 8, state.knot)
+    __mem_store(address + 12, clamp(1.0 - state.orbit - state.knot, 0.0, 1.0))
+    __mem_store(address + 16, state.view_x)
+    __mem_store(address + 20, state.view_y)
+    address
+}
+
+fn main() -> Result<(), AnyErr> {
+    js.expose("particleCount", |_| Ok(Json.Number(__cast<I32, F64>(PARTICLES))))?
+    Ok(())
+}

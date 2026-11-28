@@ -70,6 +70,10 @@ python3 -m http.server --bind 127.0.0.1 --directory target/browser 8000
 
 Open [Field Notes](http://127.0.0.1:8000/) in a recent Chromium-based browser. The example builder uses `pud` on `PATH`. Set `PUD` to use a specific executable.
 
+## Explore Particle Field
+
+[Particle Field](examples/particle-field) is an interactive WebGL showcase. Puddi seeds up to 32,768 particles and blends between three shapes. The example uses the JS bridge for setup and a numeric Wasm export for each frame.
+
 ## API
 
 | Module | Operations |

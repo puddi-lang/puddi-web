@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100d0e">
+  <meta name="description" content="Explore an interactive particle field driven by Puddi and rendered with WebGL">
+  <title>Puddi Particle Field</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.mjs"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <a class="brand" href="https://github.com/puddi-lang/puddi" aria-label="Puddi on GitHub">
+        <span class="brand-mark" aria-hidden="true"></span>
+        Puddi
+      </a>
+      <nav aria-label="Project links">
+        <a href="https://puddi-lang.github.io/puddi-docs/">Documentation</a>
+        <a href="https://github.com/puddi-lang/puddi-web/tree/main/examples/particle-field">Source</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <div class="intro">
+          <p class="eyebrow">Puddi on the Web</p>
+          <h1 id="title">Motion<br><em>takes shape</em></h1>
+          <p class="lede">An interactive particle field driven by Puddi and drawn in WebGL</p>
+          <a class="explore" href="#controls">Explore the field</a>
+        </div>
+        <figure class="field" id="field" aria-label="Particle field">
+          <div class="field-grid" aria-hidden="true"></div>
+          <div class="poster" aria-hidden="true"></div>
+          <canvas id="particles" aria-hidden="true"></canvas>
+          <figcaption class="field-caption">
+            <span id="field-shape">Orbit</span>
+            <span id="field-count">Particle field</span>
+          </figcaption>
+          <span class="field-help" id="field-help">Move your pointer to steer</span>
+        </figure>
+      </section>
+
+      <section class="controls" id="controls" aria-label="Particle controls">
+        <div class="mode-control">
+          <span class="control-label" id="shape-label">Shape</span>
+          <div class="modes" role="group" aria-labelledby="shape-label">
+            <button type="button" data-mode="0" aria-pressed="true" disabled>Orbit</button>
+            <button type="button" data-mode="1" aria-pressed="false" disabled>Knot</button>
+            <button type="button" data-mode="2" aria-pressed="false" disabled>Wave</button>
+          </div>
+        </div>
+        <div class="speed-control">
+          <label class="control-label" for="speed">Speed</label>
+          <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" disabled>
+          <output id="speed-value" for="speed">1.00×</output>
+        </div>
+        <button class="playback" id="playback" type="button" disabled>Pause motion</button>
+      </section>
+      <p class="status" id="status" role="status"></p>
+      <noscript><p class="status">Enable JavaScript to explore the field</p></noscript>
+
+      <footer class="details">
+        <h2>Inside the field</h2>
+        <p>Puddi seeds the particles and blends between shapes in WebAssembly. The GPU transforms the field in a single draw call.</p>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
