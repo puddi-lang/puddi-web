@@ -1,0 +1,125 @@
+import lib.{WebError}
+import bridge
+import std.json.{Json}
+import std.json
+
+pub enum Credentials {
+    SameOrigin
+    Omit
+    Include
+}
+
+pub struct Request {
+    method: Str
+    url: Str
+    headers: List<(Str, Str)>
+    body: Option<Str>
+    timeout: Int
+    credentials: Credentials
+}
+
+impl Request {
+    /// Makes a request with a 15-second deadline and same-origin credentials.
+    pub fn new(method: Str, url: Str) -> Request {
+        Request {
+            method,
+            url,
+            headers: [],
+            body: None,
+            timeout: 15_000,
+            credentials: Credentials.SameOrigin,
+        }
+    }
+
+    /// Sets a header, replacing any previous value for that name.
+    pub fn header(self, name: Str, value: Str) -> Request {
+        let folded = name.to_lower()
+        let headers: List<(Str, Str)> = List.with_capacity(self.headers.len() + 1)
+        for (key, text) in self.headers {
+            if key.to_lower() != folded { headers.push((key, text)) }
+        }
+        headers.push((name, value))
+        Request { headers, ..self }
+    }
+
+    pub fn with_body(self, body: Str) -> Request { Request { body: Some(body), ..self } }
+
+    /// Encodes a JSON body and sets its content type.
+    pub fn with_json(self, value: Json) -> Request {
+        self.header("Content-Type", "application/json").with_body(json.stringify(value))
+    }
+
+    /// Sets the deadline in milliseconds, including the time to read the response body.
+    /// Zero disables the deadline.
+    pub fn timeout_ms(self, milliseconds: Int) -> Request { Request { timeout: milliseconds, ..self } }
+
+    pub fn credentials(self, mode: Credentials) -> Request { Request { credentials: mode, ..self } }
+
+    pub async fn send(self) -> Result<Response, WebError> {
+        let headers = self.headers.map(|(key, value)| Json.Array([Json.String(key), Json.String(value)]))
+        let body = match self.body {
+            Some(value) -> Json.String(value)
+            None -> Json.Null
+        }
+        let credentials = match self.credentials {
+            Credentials.SameOrigin -> "same-origin"
+            Credentials.Omit -> "omit"
+            Credentials.Include -> "include"
+        }
+        let value = bridge.async_call("fetch", [
+            Json.String(self.method),
+            Json.String(self.url),
+            Json.Array(headers),
+            body,
+            Json.String(self.timeout.show()),
+            Json.String(credentials),
+        ]).await?
+        let error = WebError.Protocol("fetch")
+        let status = value.get("status").and_then(|field| field.as_int()).ok_or(error)?
+        let url = value.get("url").and_then(|field| field.as_str()).ok_or(error)?
+        let body = value.get("body").and_then(|field| field.as_str()).ok_or(error)?
+        let headers = bridge.pairs(value.get("headers"), "fetch")?
+        Ok(Response { status, url, headers, body })
+    }
+}
+
+pub struct Response {
+    pub status: Int
+    pub url: Str
+    headers: List<(Str, Str)>
+    body: Str
+}
+
+impl Response {
+    pub fn ok(self) -> Bool { self.status >= 200 && self.status < 300 }
+
+    /// Converts a non-2xx response into an error when the caller requires success.
+    pub fn require_ok(self) -> Result<Response, WebError> {
+        if self.ok() { Ok(self) } else { Err(WebError.HttpStatus(self.status, self.url)) }
+    }
+
+    pub fn header(self, name: Str) -> Option<Str> {
+        let folded = name.to_lower()
+        for (key, value) in self.headers {
+            if key.to_lower() == folded { return Some(value) }
+        }
+        None
+    }
+
+    pub fn text(self) -> Str { self.body }
+
+    pub fn json(self) -> Result<Json, WebError> {
+        match json.parse(self.body) {
+            Ok(value) -> Ok(value)
+            Err(error) -> Err(WebError.InvalidJson(error.show()))
+        }
+    }
+}
+
+pub async fn get(url: Str) -> Result<Response, WebError> {
+    Request.new("GET", url).send().await
+}
+
+pub async fn post_json(url: Str, value: Json) -> Result<Response, WebError> {
+    Request.new("POST", url).with_json(value).send().await
+}

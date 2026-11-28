@@ -1,0 +1,4 @@
+[package]
+name = "puddi-web"
+version = "0.1.0"
+puddi = "0.1.2"

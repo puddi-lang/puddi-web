@@ -1,0 +1,65 @@
+import puddi_web.http
+import puddi_web.location
+import puddi_web.storage.{Store}
+import puddi_web.ui
+import std.json.{Json}
+
+fn save_note(store: Store, title: Str, note: Str) -> Result<(), AnyErr> {
+    let entries: Map<Str, Json> = Map.new()
+    entries.insert("title", Json.String(title))
+    entries.insert("note", Json.String(note))
+    store.set_json("draft", Json.Object(entries))?
+    Ok(())
+}
+
+fn update_url(title: Str) -> Result<(), AnyErr> {
+    let current = location.current()?
+    let value = if title == "" { None } else { Some(title) }
+    location.replace(current.with_query("title", value)?.href)?
+    Ok(())
+}
+
+async fn main() -> Result<(), AnyErr> {
+    let form = ui.required("#draft")?
+    let title = ui.required("#title")?
+    let note = ui.required("#note")?
+    let status = ui.required("#status")?
+    let prompt = ui.required("#prompt")?
+    let store = Store.local("field-notes")
+
+    match store.get_json("draft") {
+        Ok(Some(draft)) -> {
+            title.set_value(draft.get("title").and_then(|field| field.as_str()).unwrap_or(""))
+            note.set_value(draft.get("note").and_then(|field| field.as_str()).unwrap_or(""))
+        }
+        Ok(None) -> {}
+        Err(_) -> status.set_text("Could not restore your draft")
+    }
+    if let Some(shared) = location.current()?.query("title") { title.set_value(shared) }
+
+    ui.on_submit(form, || {
+        let name = title.value().trim()
+        match save_note(store, name, note.value()) {
+            Ok(_) -> match update_url(name) {
+                Ok(_) -> status.set_text("Draft saved on this device")
+                Err(_) -> status.set_text("Draft saved but the link could not be updated")
+            }
+            Err(_) -> status.set_text("Could not save your draft")
+        }
+    })
+    let request = http.Request.new("GET", "./prompt.json").timeout_ms(3_500)
+    match request.send().await {
+        Ok(response) -> if response.ok() {
+            match response.json() {
+                Ok(data) -> {
+                    if let Some(text) = data.get("prompt").and_then(|field| field.as_str()) {
+                        prompt.set_text(text)
+                    }
+                }
+                Err(_) -> {}
+            }
+        }
+        Err(_) -> {}
+    }
+    Ok(())
+}

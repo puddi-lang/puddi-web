@@ -1,0 +1,22 @@
+/// An error from a browser operation, a response, or a page binding.
+pub enum WebError {
+    Host(Str, Str)
+    Protocol(Str)
+    HttpStatus(Int, Str)
+    InvalidJson(Str)
+    MissingElement(Str)
+}
+
+impl Show for WebError {
+    fn show(self) -> Str {
+        match self {
+            WebError.Host(operation, message) -> "{operation}: {message}"
+            WebError.Protocol(operation) -> "unexpected browser response for {operation}"
+            WebError.HttpStatus(status, url) -> "HTTP {status} for {url}"
+            WebError.InvalidJson(message) -> message
+            WebError.MissingElement(selector) -> "no element matches {selector}"
+        }
+    }
+}
+
+impl Error for WebError {}

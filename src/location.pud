@@ -1,0 +1,71 @@
+import lib.{WebError}
+import bridge
+import std.json.{Json}
+
+/// A snapshot of a browser URL.
+pub struct Url {
+    pub href: Str
+    pub origin: Str
+    pub path: Str
+    pub search: Str
+    pub fragment: Str
+    parameters: List<(Str, Str)>
+}
+
+impl Url {
+    /// The first value for this case-sensitive name.
+    pub fn query(self, name: Str) -> Option<Str> {
+        for (key, value) in self.parameters {
+            if key == name { return Some(value) }
+        }
+        None
+    }
+
+    pub fn query_all(self, name: Str) -> List<Str> {
+        let values: List<Str> = []
+        for (key, value) in self.parameters {
+            if key == name { values.push(value) }
+        }
+        values
+    }
+
+    /// Returns a new URL with this parameter set. Pass None to remove it.
+    pub fn with_query(self, name: Str, value: Option<Str>) -> Result<Url, WebError> {
+        let field = match value {
+            Some(text) -> Json.String(text)
+            None -> Json.Null
+        }
+        read_url("url.query", [Json.String(self.href), Json.String(name), field])
+    }
+}
+
+fn read_url(operation: Str, arguments: List<Json>) -> Result<Url, WebError> {
+    let value = bridge.sync_call(operation, arguments)?
+    let error = WebError.Protocol(operation)
+    let href = value.get("href").and_then(|field| field.as_str()).ok_or(error)?
+    let origin = value.get("origin").and_then(|field| field.as_str()).ok_or(error)?
+    let path = value.get("path").and_then(|field| field.as_str()).ok_or(error)?
+    let search = value.get("search").and_then(|field| field.as_str()).ok_or(error)?
+    let fragment = value.get("fragment").and_then(|field| field.as_str()).ok_or(error)?
+    let parameters = bridge.pairs(value.get("parameters"), operation)?
+    Ok(Url { href, origin, path, search, fragment, parameters })
+}
+
+pub fn current() -> Result<Url, WebError> { read_url("url.current", []) }
+
+/// Resolves a URL against the document's base URL.
+pub fn resolve(input: Str) -> Result<Url, WebError> {
+    read_url("url.resolve", [Json.String(input)])
+}
+
+/// Adds an entry to the current document's history.
+pub fn push(url: Str) -> Result<(), WebError> {
+    bridge.sync_call("history.push", [Json.String(url)])?
+    Ok(())
+}
+
+/// Replaces the current history entry.
+pub fn replace(url: Str) -> Result<(), WebError> {
+    bridge.sync_call("history.replace", [Json.String(url)])?
+    Ok(())
+}

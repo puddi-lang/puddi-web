@@ -1,0 +1,50 @@
+import lib.{WebError}
+import bridge
+import std.json.{Json}
+import std.json
+
+/// A namespaced browser store. Use a stable, application-specific namespace.
+pub struct Store {
+    kind: Str
+    namespace: Str
+}
+
+impl Store {
+    pub fn local(namespace: Str) -> Store { Store { kind: "local", namespace } }
+    pub fn session(namespace: Str) -> Store { Store { kind: "session", namespace } }
+
+    pub fn get(self, key: Str) -> Result<Option<Str>, WebError> {
+        let value = bridge.sync_call("storage.get", [
+            Json.String(self.kind), Json.String(self.namespace), Json.String(key),
+        ])?
+        bridge.optional_string(value, "storage.get")
+    }
+
+    pub fn set(self, key: Str, value: Str) -> Result<(), WebError> {
+        bridge.sync_call("storage.set", [
+            Json.String(self.kind), Json.String(self.namespace), Json.String(key), Json.String(value),
+        ])?
+        Ok(())
+    }
+
+    pub fn remove(self, key: Str) -> Result<(), WebError> {
+        bridge.sync_call("storage.remove", [
+            Json.String(self.kind), Json.String(self.namespace), Json.String(key),
+        ])?
+        Ok(())
+    }
+
+    pub fn get_json(self, key: Str) -> Result<Option<Json>, WebError> {
+        match self.get(key)? {
+            None -> Ok(None)
+            Some(text) -> match json.parse(text) {
+                Ok(value) -> Ok(Some(value))
+                Err(error) -> Err(WebError.InvalidJson(error.show()))
+            }
+        }
+    }
+
+    pub fn set_json(self, key: Str, value: Json) -> Result<(), WebError> {
+        self.set(key, json.stringify(value))
+    }
+}

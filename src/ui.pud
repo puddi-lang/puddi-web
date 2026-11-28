@@ -1,0 +1,23 @@
+import lib.{WebError}
+import std.dom.{Element}
+import std.dom
+
+/// Binds a required page element by selector.
+pub fn required(selector: Str) -> Result<Element, WebError> {
+    dom.query(selector).ok_or(WebError.MissingElement(selector))
+}
+
+/// Creates an element with plain text content.
+pub fn text(tag: Str, content: Str) -> Element {
+    let element = dom.create(tag)
+    element.set_text(content)
+    element
+}
+
+/// Handles a validated form submission without navigating away from the page.
+pub fn on_submit(form: Element, handler: fn()) {
+    form.on("submit", |event| {
+        event.prevent_default()
+        handler()
+    })
+}

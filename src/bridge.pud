@@ -1,0 +1,46 @@
+// Internal adapter for the extension hook in the Puddi 0.1 browser loader.
+import lib.{WebError}
+import std.json.{Json}
+import std.json
+
+fn payload(operation: Str, arguments: List<Json>) -> Str {
+    json.stringify(Json.Array([Json.String(operation), Json.Array(arguments)]))
+}
+
+fn decode(operation: Str, reply: Str) -> Result<Json, WebError> {
+    if !__host_ok() { return Err(WebError.Host(operation, reply)) }
+    match json.parse(reply) {
+        Ok(value) -> Ok(value)
+        Err(_) -> Err(WebError.Protocol(operation))
+    }
+}
+
+pub fn sync_call(operation: Str, arguments: List<Json>) -> Result<Json, WebError> {
+    let reply = __host(26010, payload(operation, arguments))
+    decode(operation, reply)
+}
+
+pub async fn async_call(operation: Str, arguments: List<Json>) -> Result<Json, WebError> {
+    let reply = __host_async(26011, payload(operation, arguments))
+    decode(operation, reply)
+}
+
+pub fn optional_string(value: Json, operation: Str) -> Result<Option<Str>, WebError> {
+    match value {
+        Json.Null -> Ok(None)
+        Json.String(text) -> Ok(Some(text))
+        _ -> Err(WebError.Protocol(operation))
+    }
+}
+
+pub fn pairs(value: Option<Json>, operation: Str) -> Result<List<(Str, Str)>, WebError> {
+    let error = WebError.Protocol(operation)
+    let items = value.and_then(|item| item.as_list()).ok_or(error)?
+    let result: List<(Str, Str)> = List.with_capacity(items.len())
+    for item in items {
+        let name = item.at(0).and_then(|part| part.as_str()).ok_or(error)?
+        let text = item.at(1).and_then(|part| part.as_str()).ok_or(error)?
+        result.push((name, text))
+    }
+    Ok(result)
+}

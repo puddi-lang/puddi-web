@@ -1,0 +1,117 @@
+:root {
+  color-scheme: light dark;
+  font: 100%/1.5 system-ui, sans-serif;
+  --canvas: #f3f1ea;
+  --surface: #fcfbf7;
+  --ink: #1f2e29;
+  --muted: #4a6155;
+  --accent: #275f49;
+  --button-ink: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #181f1b;
+    --surface: #252f29;
+    --ink: #edf3ed;
+    --muted: #b9c9bd;
+    --accent: #9addba;
+    --button-ink: #12271d;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+main {
+  max-width: 37rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 9vw, 6rem) 1.25rem 2rem;
+}
+
+h1, p {
+  margin: 0;
+}
+
+h1 {
+  font: 500 clamp(3rem, 11vw, 5.8rem)/1.05 Georgia, serif;
+  letter-spacing: -0.055em;
+  margin: 0.15em 0 0.22em;
+}
+
+header {
+  margin-bottom: 2rem;
+}
+
+.eyebrow, label {
+  font-weight: 650;
+}
+
+.eyebrow, #prompt, #status, .footer {
+  color: var(--muted);
+}
+
+form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+label[for="note"] {
+  margin-top: 0.5rem;
+}
+
+input, textarea, button {
+  box-sizing: border-box;
+  font: inherit;
+  border: 0;
+  border-radius: 0.55rem;
+}
+
+input, textarea {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+}
+
+textarea {
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+button {
+  padding: 0.65rem 1.1rem;
+  background: var(--accent);
+  color: var(--button-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.footer {
+  font-size: 0.875rem;
+  margin-top: 1rem;
+}
