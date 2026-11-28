@@ -1,0 +1,33 @@
+import puddi_web.{WebError}
+import puddi_web.js
+import std.json.{Json}
+
+fn expect_error(result: Result<Json, WebError>, detail: Str) {
+    match result {
+        Ok(_) -> panic("expected a bridge error containing {detail}")
+        Err(error) -> assert(error.show().contains(detail))
+    }
+}
+
+async fn main() -> Result<(), AnyErr> {
+    let prefix = js.call("prefix", [])?
+    assert_eq(js.call("notify", [])?, Json.Null)
+    assert_eq(js.call_async("later", [prefix]).await?, prefix)
+    expect_error(js.call_async("reject", []).await, "rejected by JS")
+    expect_error(js.call("reject", []), "use js.call_async")
+    expect_error(js.call("invalid", []), "bridge values must be JSON data")
+    expect_error(js.call("toString", []), "no JavaScript binding")
+
+    js.expose("echo", |items| Ok(Json.Array(items)))?
+    assert(js.expose("echo", |_| Ok(Json.Null)).is_err())
+    js.expose("round-trip", |items| {
+        match js.call("loopback", items) {
+            Ok(value) -> Ok(value)
+            Err(error) -> Err(error.show())
+        }
+    })?
+    js.expose("fail", |_| Err("declined by Puddi"))?
+    js.expose("remove-echo", |_| Ok(Json.Bool(js.unexpose("echo"))))?
+    js.expose("prefixed", |items| Ok(Json.Array([prefix, Json.Array(items)])))?
+    Ok(())
+}

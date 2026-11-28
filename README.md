@@ -1,13 +1,13 @@
 # Puddi Web
 
-The official browser adaptation package for Puddi. Make same-origin requests, work with URLs and history, save browser state, and connect a Puddi app to an HTML page.
+The official browser adaptation package for Puddi. Call JavaScript from Puddi and expose Puddi handlers to the page. Make requests, work with URLs and history, and save browser state.
 
-Use [Puddi v0.1.2](https://github.com/puddi-lang/puddi/releases/tag/v0.1.2) with the `browser` target. The page needs WebAssembly GC. HTTP requests also need WebAssembly JSPI, as provided by current Chromium-based browsers.
+Use [Puddi v0.1.2](https://github.com/puddi-lang/puddi/releases/tag/v0.1.2) with the `browser` target. The page needs WebAssembly GC. HTTP requests and awaiting JavaScript promises also need [WebAssembly JSPI](https://github.com/WebAssembly/js-promise-integration/blob/main/proposals/js-promise-integration/Overview.md).
 
 ## Add it to your project
 
 ```sh
-pud add github.com/puddi-lang/puddi-web@0.1.0
+pud add github.com/puddi-lang/puddi-web@0.2.0
 ```
 
 In `src/main.pud`, use the package to read the current URL and populate a heading.
@@ -28,7 +28,7 @@ Build and download the matching host adapter into the same directory as the gene
 
 ```sh
 pud build --target browser
-curl -fL https://github.com/puddi-lang/puddi-web/releases/download/v0.1.0/puddi-web.mjs \
+curl -fL https://github.com/puddi-lang/puddi-web/releases/download/v0.2.0/puddi-web.mjs \
   -o target/browser/puddi-web.mjs
 ```
 
@@ -62,7 +62,7 @@ Serve the output over HTTP during development, for example with `python3 -m http
 [Field Notes](examples/field-notes) is a responsive draft editor. It fetches a writing prompt from the same site, restores a local draft, and updates the URL with the note title when you save.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/puddi-lang/puddi-web.git
+git clone --branch v0.2.0 https://github.com/puddi-lang/puddi-web.git
 cd puddi-web/examples/field-notes
 node build.mjs
 python3 -m http.server --bind 127.0.0.1 --directory target/browser 8000
@@ -74,10 +74,47 @@ Open [Field Notes](http://127.0.0.1:8000/) in a recent Chromium-based browser. T
 
 | Module | Operations |
 | --- | --- |
+| `puddi_web.js` | `call(name, args)`, `call_async(name, args)`, `expose(name, handler)`, and `unexpose(name)` |
 | `puddi_web.http` | `get(url)`, `post_json(url, value)`, and `Request.new(method, url)` with headers, a text or JSON body, credentials, and timeout |
 | `puddi_web.location` | `current()`, `resolve(input)`, `push(url)`, and `replace(url)`. A `Url` provides the absolute URL, origin, path, search, fragment, `query(name)`, `query_all(name)`, and `with_query(name, value)`. |
 | `puddi_web.storage` | `Store.local(namespace)` and `Store.session(namespace)` with `get`, `set`, `remove`, `get_json`, and `set_json` |
 | `puddi_web.ui` | `required(selector)` binds an element, `text(tag, content)` creates an element with plain text, and `on_submit(form, handler)` runs a synchronous handler after native form validation and prevents navigation. |
+
+### Calling between Puddi and JavaScript
+
+Pass an object of named functions as `loadWeb(source, { bindings })`. Puddi calls those functions with positional JSON arguments. Use `js.call` for immediate results and `js.call_async(...).await` for promises.
+
+```puddi
+import puddi_web.js
+import std.json.{Json}
+
+async fn main() -> Result<(), AnyErr> {
+    let prefix = js.call_async("loadPrefix", []).await?.as_str().unwrap_or("")
+    js.expose("format", |args| {
+        match args.get(0).and_then(|value| value.as_str()) {
+            Some(title) -> Ok(Json.String("{prefix} {title}"))
+            None -> Err("expected a title")
+        }
+    })?
+    Ok(())
+}
+```
+
+```js
+import { loadWeb } from "./puddi-web.mjs";
+
+const app = await loadWeb("./my-app.wasm", {
+  bindings: {
+    async loadPrefix() { return "Note"; },
+  },
+});
+if (await app.run() !== 0) throw new Error("Could not start the app");
+console.log(app.callPuddi("format", "Coastline")); // Note Coastline
+```
+
+Each app instance has its own bindings and exposed handlers. `js.expose` takes a synchronous `fn(List<Json>) -> Result<Json, Str>`. It rejects duplicate names. `js.unexpose(name)` removes the handler and releases its captured values. A JS binding can call an exposed handler on the same instance before returning.
+
+Values follow JSON semantics with finite numbers and well-formed Unicode. Pass large integer identifiers as strings to preserve precision. A JS binding that returns `undefined` produces JSON null. JS exceptions, promise rejections, and invalid results become `WebError` in Puddi. `callPuddi` throws a `PuddiCallError` with `exportName` and `code` for an unavailable bridge, an unknown handler, a handler error, or a trap.
 
 ### Requests and responses
 

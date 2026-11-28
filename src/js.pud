@@ -1,0 +1,107 @@
+import bridge
+import lib.{WebError}
+import std.json.{Json}
+
+pub type Handler = fn(List<Json>) -> Result<Json, Str>
+
+struct Entry {
+    var handler: Option<Handler>
+}
+
+struct Exports {
+    handlers: Map<Str, Entry>
+    var callback: Option<Int>
+    var installed: Bool
+}
+
+fn exports() -> Exports {
+    __global(Exports { handlers: Map.new(), callback: None, installed: false })
+}
+
+/// Calls a named JavaScript binding that returns immediately.
+pub fn call(name: Str, arguments: List<Json>) -> Result<Json, WebError> {
+    bridge.sync_call("js.call", [Json.String(name), Json.Array(arguments)])
+}
+
+/// Calls a named JavaScript binding that may return a promise.
+pub async fn call_async(name: Str, arguments: List<Json>) -> Result<Json, WebError> {
+    bridge.async_call("js.call", [Json.String(name), Json.Array(arguments)]).await
+}
+
+pub enum ExposeError {
+    EmptyName
+    DuplicateName(Str)
+    Install(WebError)
+}
+
+impl Show for ExposeError {
+    fn show(self) -> Str {
+        match self {
+            ExposeError.EmptyName -> "a Puddi export needs a name"
+            ExposeError.DuplicateName(name) -> "Puddi export already exposed: {name}"
+            ExposeError.Install(error) -> error.show()
+        }
+    }
+}
+
+impl Error for ExposeError {}
+
+/// Makes a synchronous handler callable by JavaScript on this instance.
+pub fn expose(name: Str, handler: Handler) -> Result<(), ExposeError> {
+    if name == "" { return Err(ExposeError.EmptyName) }
+    let registry = exports()
+    if registry.handlers.contains_key(name) { return Err(ExposeError.DuplicateName(name)) }
+    if !registry.installed {
+        let id = match registry.callback {
+            Some(id) -> id
+            None -> {
+                let id = __register_callback(|_| dispatch())
+                registry.callback = Some(id)
+                id
+            }
+        }
+        match bridge.sync_call("js.install", [Json.String(id.show())]) {
+            Ok(_) -> registry.installed = true
+            Err(error) -> return Err(ExposeError.Install(error))
+        }
+    }
+    registry.handlers.insert(name, Entry { handler: Some(handler) })
+    Ok(())
+}
+
+/// Removes an exposed handler and returns whether it existed.
+pub fn unexpose(name: Str) -> Bool {
+    match exports().handlers.remove(name) {
+        Some(entry) -> {
+            // Puddi 0.1.2 can retain removed map values until the next resize.
+            entry.handler = None
+            true
+        }
+        None -> false
+    }
+}
+
+fn receive() -> Result<(Str, List<Json>), WebError> {
+    let request = bridge.sync_call("js.request", [])?
+    let error = WebError.Protocol("js.request")
+    let name = request.at(0).and_then(|item| item.as_str()).ok_or(error)?
+    let arguments = request.at(1).and_then(|item| item.as_list()).ok_or(error)?
+    Ok((name, arguments))
+}
+
+fn respond(status: Str, value: Json) {
+    bridge.sync_call("js.reply", [Json.String(status), value])
+}
+
+fn dispatch() {
+    match receive() {
+        Err(error) -> respond("protocol", Json.String(error.show()))
+        Ok((name, arguments)) -> match exports().handlers.get(name).and_then(|entry| entry.handler) {
+            None -> respond("unknown-export", Json.String("no exposed Puddi handler"))
+            Some(handler) -> match handler(arguments) {
+                Ok(value) -> respond("ok", value)
+                Err(message) -> respond("handler", Json.String(message))
+            }
+        }
+    }
+}
